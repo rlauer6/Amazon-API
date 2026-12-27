@@ -10,7 +10,6 @@ requires "JSON", "4.10";
 requires "JSON::PP", "0";
 requires "JSON::XS", "0";
 requires "Log::Log4perl", "1.57";
-requires "Log::Log4perl::Level", "0";
 requires "Pod::HTML2Pod", "4.05";
 requires "Readonly", "2.05";
 requires "Role::Tiny", "2.002004";

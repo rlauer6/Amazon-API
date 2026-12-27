@@ -4,15 +4,11 @@
     ./lib/Amazon/API/Botocore/Shape/Serializer.pm \
     ./lib/Amazon/API/Botocore/Shape/Utils.pm \
     ./lib/Amazon/API/Constants.pm \
-    ./lib/Amazon/API/EndpointContext/Compiler.pm \
-    ./lib/Amazon/API/EndpointResolver.pm \
     ./lib/Amazon/API/Error.pm \
     ./lib/Amazon/API/HTTP/UserAgent.pm \
     ./lib/Amazon/API/NullLogger.pm \
     ./lib/Amazon/API/Paginator.pm \
-    ./lib/Amazon/API/Role/Botocore.pm \
-    ./lib/Amazon/API/Signature4.pm \
-    ./lib/Amazon/API/XML/Simple.pm
+    ./lib/Amazon/API/Signature4.pm
 
 # ./lib/Amazon/API/Botocore/Shape.pm.in
 ./lib/Amazon/API/Botocore/Shape.pm: \
@@ -28,8 +24,7 @@
 
 # ./lib/Amazon/API/Botocore/Shape/Utils.pm.in
 ./lib/Amazon/API/Botocore/Shape/Utils.pm: \
-    ./lib/Amazon/API/Constants.pm \
-    ./lib/Amazon/API/Role/Botocore.pm
+    ./lib/Amazon/API/Constants.pm
 
 # ./lib/Amazon/API/BuildInfo.pm.in
 ./lib/Amazon/API/BuildInfo.pm: \
@@ -47,10 +42,6 @@
 # ./lib/Amazon/API/EndpointResolver.pm.in
 ./lib/Amazon/API/EndpointResolver.pm: \
     ./lib/Amazon/API/Utils.pm
-
-# ./lib/Amazon/API/Error.pm.in
-./lib/Amazon/API/Error.pm: \
-    ./lib/Amazon/API/XML/Simple.pm
 
 # ./lib/Amazon/API/HTTP/UserAgent.pm.in
 ./lib/Amazon/API/HTTP/UserAgent.pm: \

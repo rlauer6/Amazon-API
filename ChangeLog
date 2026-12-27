@@ -1,3 +1,71 @@
+Sun Dec 27 06:01:49 2026  Rob Lauer  <rclauer@gmail.com>
+
+	[2.8.3-2]: keep custom URLs, isolate endpoints between requests
+	* .roles/CPAN-Maker-Bootstrapper-Role-LLM/role.mk: new
+	* .roles/CPAN-Maker-Bootstrapper-Role-LLM/role.mk: yml
+	* release-notes.md: updated
+	* release-notes/release-notes-2.8.3.md: new
+	* .includes/release-notes.mk: deleted
+	* .github/workflows/build.yml: updated
+	* build-requires: updated
+
+	* lib/Amazon/API.pm.in
+	  - +client_endpoint, +custom_url
+	  (invoke_api): always resolve the endpoint for raw content
+	  (_create_service_url_from_rule_set)
+	  - pass a custom URL to the rule set as Endpoint
+	  - default to path style with a custom URL
+	  (_resolve_request_endpoint)
+	  - never replace a caller supplied URL with an AWS endpoint
+	  - never reuse the endpoint of a previous operation
+	  (_create_service_url): save the client endpoint
+	  - pod updates
+	* t/26-request-endpoint.t: new
+
+	[2.8.3-1]: defer endpoint resolution for operation-specific context
+	* project.mk
+	(install): removed
+	* VERSION: bump
+	* botocore.mk: fix version parsing
+
+	[build system]: updated by CPAN::Maker::Bootstrapper
+	* .gitignore
+	* builder
+	* Makefile
+	* .includes/add-plugin.mk
+	* .includes/bash-completion.mk
+	* .includes/build-init.mk
+	* .includes/builder.mk
+	* .includes/git.mk
+	* .includes/help.mk
+	* .includes/local.mk
+	* .includes/perl.mk
+	* .includes/test.mk
+	* .includes/update.mk
+	* .includes/version.mk
+	* config.mk
+
+	[code]:
+	* requires
+	- Role::Tiny::With, Log::Log4perl::Level (included in other distributions)
+	* cpanfile: generated
+	* deps.mk: generated
+	* lib/Amazon/API.pm.in
+	(_set_request_content): do not add charset to Content-Type
+	(_create_service_url): include client context
+	(_create_service_url_from_rule_set): defer missing required context at construction
+	(_resolve_request_endpoint): resolve deferred endpoints on every operation
+	- discard previous endpoint before retry
+	(_get_endpoint_context_parameters): handle unselected operation
+	(init_botocore_request): resolve endpoints for prebuilt request shapes
+	(invoke_api): resolve deferred endpoints for raw requests
+	(submit): reject unresolved endpoint
+	- document get_url behavior
+
+	[tests]:
+	* t/26-deferred-endpoint.t: new
+	- cover required static and request context, eager and explicit endpoints
+
 Mon Sep 28 06:02:07 2026  Rob Lauer  <rclauer@gmail.com>
 
 	[2.8.2]:

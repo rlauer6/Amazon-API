@@ -136,11 +136,6 @@ workdir/buildspec-api.yml: buildspec-api.yml.in workdir/service.api | workdir
 	-e "s/@email@/$$EMAIL/g" \
 	-e "s/@name@/$$FULLNAME/g" $< > $@
 
-.PHONY: install
-install: $(TARBALL)
-	$(NO_ECHO)cpm install --progress plain --verbose \
-	  --show-build-log-on-failure -L $(HOME) $<
-
 # TODO: relocation module-names.json to share/
 clean-local::
 	$(NO_ECHO)rm -rf workdir *.sig

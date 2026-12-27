@@ -9,11 +9,9 @@ HTTP::Tiny 0.088
 JSON 4.10
 JSON::PP 0
 Log::Log4perl 1.57
-Log::Log4perl::Level 0
 Pod::HTML2Pod 4.05
 Readonly 2.05
 Role::Tiny 2.002004
-Role::Tiny::With 2.002004
 URI::Escape 5.36
 URL::Encode 0.03
 XML::NamespaceSupport 1.12

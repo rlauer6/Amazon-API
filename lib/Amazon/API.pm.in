@@ -57,12 +57,15 @@ __PACKAGE__->mk_accessors(
     botocore_operations
     botocore_request_headers
     botocore_shapes
+    client_endpoint
     compiled_endpoint_context
     compiled_paginators
     content_type
     credentials
+    custom_url
     decode_always
     endpoint_prefix
+    endpoint_resolution_deferred
     endpoint_rule_set
     error
     force_array
@@ -872,8 +875,6 @@ sub init_botocore_request {
 
     $boto_request = $self->create_botocore_request( parameters => $request );
 
-    $self->_resolve_request_endpoint($boto_request);
-
     if ( !$boto_request ) {
       croak "could not create a botocore request object\n$EVAL_ERROR\n";
     }
@@ -883,6 +884,9 @@ sub init_botocore_request {
       $request = $boto_request;
     }
   }
+
+  # Resolve endpoints for both generated and caller-supplied request shapes.
+  $self->_resolve_request_endpoint($request);
 
   # some XML requests require an xmlns attribute
   $self->find_namespace( $request, $input );
@@ -1466,9 +1470,24 @@ sub invoke_api {
   my ( $action, $parameters, $content_type, $headers )
     = $self->_unpack_args( \@args, qw(action parameters content_type headers) );
 
-  # use_botocore overrides the creation of a Botocore request
-  # object. In that case the arguments are expected to conform to the
-  # format specified for this particular AWS API.
+  # There are three supported request construction scenarios:
+  #
+  # 1. Legacy API without Botocore metadata. The endpoint is constructed
+  #    from the service name and region unless explicitly supplied by
+  #    the caller. The caller must understand any non-standard endpoint
+  #    requirements (e.g. CloudFront uses cloudfront.amazonaws.com
+  #    rather than a regional endpoint).
+  #
+  # 2. Botocore API with a hash or request shape. Both request
+  #    construction and endpoint resolution are driven by Botocore
+  #    metadata.
+  #
+  # 3. Botocore API with raw content. The caller assumes responsibility
+  #    for constructing the request payload but can still benefit from
+  #    endpoint resolution using client and static operation context.
+  #
+  # $use_botocore determines whether to use the Botocore request
+  # builder, not whether Botocore metadata is available.
   my $use_botocore = choose {
     return $FALSE
       if $parameters && !ref $parameters;
@@ -1538,6 +1557,10 @@ sub invoke_api {
     $content_type = $self->get_content_type;
   }
   else {
+    # A Botocore client supplying raw content bypasses the request
+    # builder, so endpoint resolution must occur here.
+    $self->_resolve_request_endpoint();
+
     # try to automatically set content type
     $content_type ||= $self->set_content_type( $self->_set_content_type );
 
@@ -1783,6 +1806,9 @@ sub submit {
   my $headers = $options{headers}      || [];
 
   my $url = $self->get_url;
+
+  croak 'endpoint not resolved for request'
+    if !$url;
 
   my $botocore_protocol = eval { $self->get_botocore_metadata->{protocol} } // $EMPTY;
 
@@ -2307,20 +2333,24 @@ sub _set_defaults {
 ########################################################################
 sub _create_service_url_from_rule_set {
 ########################################################################
-  my ( $self, $endpoint_rule_set, $request_parameters ) = @_;
+  my ( $self, $endpoint_rule_set, $request_parameters, $defer ) = @_;
 
   require Amazon::API::EndpointResolver;
 
   $request_parameters //= {};
 
-  my $resolver = Amazon::API::EndpointResolver->new( endpoint_rule_set => $endpoint_rule_set, );
+  my $custom_url = $self->get_custom_url;
+
+  # like Botocore, default to path style when the caller supplies a URL
+  my $force_path_style = $self->get_use_force_path_style // ( $custom_url ? $TRUE : undef );
 
   my %parameters = (
     Region            => $self->get_region,
     UseFIPS           => $self->get_use_fips,
     UseDualStack      => $self->get_use_dualstack,
     UseGlobalEndpoint => $self->get_use_global_endpoint,
-    ForcePathStyle    => $self->get_use_force_path_style,
+    ForcePathStyle    => $force_path_style,
+    $custom_url ? ( Endpoint => $custom_url ) : (),
     %{$request_parameters},
   );
 
@@ -2329,6 +2359,22 @@ sub _create_service_url_from_rule_set {
     delete $parameters{$name};
   }
 
+  # Some endpoint parameters (e.g. ACM's ServiceType) are supplied
+  # by an operation or request shape, not at client construction.
+  if ($defer) {
+    my $definitions = $endpoint_rule_set->{parameters} // {};
+
+    if (
+      any { $definitions->{$_}->{required} && !exists $definitions->{$_}->{default} && !exists $parameters{$_} }
+      keys %{$definitions}
+    ) {
+      $self->set_endpoint_resolution_deferred($TRUE);
+
+      return;
+    }
+  }
+
+  my $resolver = Amazon::API::EndpointResolver->new( endpoint_rule_set => $endpoint_rule_set, );
   my $endpoint = $resolver->resolve(%parameters);
 
   $self->set_resolved_endpoint($endpoint);
@@ -2346,12 +2392,45 @@ sub _resolve_request_endpoint {
   return
     if !$endpoint_rule_set;
 
+  # A URL that did not come from the rule set was supplied by the
+  # caller (new() or set_url()). Remember it so that it is never
+  # replaced by an AWS endpoint.
+  my $current_url       = $self->get_url;
+  my $resolved_endpoint = $self->get_resolved_endpoint;
+
+  if ( $current_url && ( !$resolved_endpoint || $current_url ne $resolved_endpoint->{url} ) ) {
+    $self->set_custom_url($current_url);
+  }
+
+  my $custom_url = $self->get_custom_url;
+
   my $parameters = $self->_get_endpoint_context_parameters($request);
 
+  # Start each operation from the client's endpoint. Never reuse the
+  # endpoint of a previous operation, even if this one fails.
+  my $client_endpoint = $custom_url ? undef : $self->get_client_endpoint;
+
+  $self->set_resolved_endpoint($client_endpoint);
+  $self->set_url( $custom_url // ( $client_endpoint ? $client_endpoint->{url} : undef ) );
+
   return
-    if !%{$parameters};
+    if !%{$parameters} && !$self->get_endpoint_resolution_deferred;
+
+  # the rule set has no way to use the caller's URL, so use it as is
+  return
+    if $custom_url && !exists $endpoint_rule_set->{parameters}->{Endpoint};
 
   my $url = $self->_create_service_url_from_rule_set( $endpoint_rule_set, $parameters, );
+
+  # a few rule sets (e.g. AWS Sign-In) ignore Endpoint for some operations
+  if ($custom_url) {
+    my ($authority) = $custom_url =~ m{^[^:/]+://([^/]+)}xsm;
+
+    if ( !defined $authority || $url !~ m{^[^:/]+://(?:[^/]+[.])?\Q$authority\E(?:/|\z)}xsm ) {
+      $self->set_resolved_endpoint(undef);
+      $url = $custom_url;
+    }
+  }
 
   $self->set_url($url);
 
@@ -2369,8 +2448,15 @@ sub _create_service_url {
   my $service           = $self->get_service;
   my $endpoint_rule_set = $self->get_endpoint_rule_set;
 
-  return $self->_create_service_url_from_rule_set($endpoint_rule_set)
-    if $endpoint_rule_set;
+  if ($endpoint_rule_set) {
+    my $parameters = $self->_get_endpoint_context_parameters;
+
+    $url = $self->_create_service_url_from_rule_set( $endpoint_rule_set, $parameters, $TRUE );
+
+    $self->set_client_endpoint( $self->get_resolved_endpoint );
+
+    return $url;
+  }
 
   if ( $botocore_metadata && $botocore_metadata->{globalEndpoint} ) {
     $url = sprintf '%s://%s', $self->get_protocol, $botocore_metadata->{globalEndpoint};
@@ -2460,7 +2546,7 @@ sub _set_request_content {
 
   if ( $self->get_http_method ne 'GET' || !defined $content ) {
     if ($content_type) {
-      $request->content_type( $content_type . '; charset=utf-8' );
+      $request->content_type($content_type);  #  . '; charset=utf-8' );
     }
     $request->content($content);
   }
@@ -2495,12 +2581,13 @@ sub _get_endpoint_context_parameters {
     $parameters{$name} = $value;
   }
 
-  my $operation = $self->get_botocore_operations->{ $self->get_action } // {};
+  my $action    = $self->get_action;
+  my $operation = defined $action ? $self->get_botocore_operations->{$action} // {} : {};
 
   # operationContextParams
   if ($request) {
-    my $compiled_endpoint_context = $self->get_compiled_endpoint_context              // {};
-    my $compiled_context          = $compiled_endpoint_context->{ $self->get_action } // {};
+    my $compiled_endpoint_context = $self->get_compiled_endpoint_context                    // {};
+    my $compiled_context          = defined $action ? $compiled_endpoint_context->{$action} // {} : {};
 
     if ( %{$compiled_context} ) {
       require Amazon::API::EndpointContext::Compiler;
@@ -3358,6 +3445,16 @@ for example you are using a service like
 L<LocalStack|https://localstack.cloud/> that mocks AWS API calls.
 
  my $api = Amazon::API->new(service => 's3', url => 'http://localhost:4566/');
+
+For services that require operation-specific endpoint parameters,
+C<get_url> may return C<undef> until an operation is initialized.
+The endpoint is resolved before the request is submitted.
+
+A URL that you supply, here or by calling C<set_url>, is used for every
+request. It is never replaced by an AWS endpoint. Operations that add
+to the host or path, such as the bucket name in S3, add to your URL.
+S3 requests use path style with a custom URL unless you set
+C<use_force_path_style> to 0.
 
 =item user_agent
 

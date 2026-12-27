@@ -1,4 +1,14 @@
-CLI::Simple 2.2.2
-CPAN::Maker::Bootstrapper 2.3.0
+CLI::Simple 2.8.0
+CPAN::Maker::Bootstrapper 2.6.7
+CPAN::Maker 2.0.14
+File::ShareDir
+File::ShareDir::Install
 Markdown::Render
+Module::CPANfile
+Module::ScanDeps::Static
 Pod::Markdown
+Pod::HTML2Pod
+Role::Tiny
+Test::Exit
+Test::Output
+YAML::Tiny

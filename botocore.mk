@@ -76,8 +76,7 @@ check-botocore-version:
 	$(NO_ECHO)pinned=$$(cat $(BOTOCORE_VERSION_FILE)); \
 	latest=$$(git ls-remote --tags --refs --sort=-v:refname \
 	  $(BOTOCORE_REPO) 2>/dev/null \
-	  | head -1 \
-	  | sed 's|.*/||'); \
+	  | sed -n '1{s|.*/||;p;}'); \
 	if [[ -z "$$latest" ]]; then \
 	  echo "WARNING: could not determine latest Botocore release" >&2; \
 	elif [[ "$$latest" != "$$pinned" ]]; then \
