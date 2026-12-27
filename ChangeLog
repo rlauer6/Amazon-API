@@ -65,6 +65,8 @@ Sun Dec 27 06:01:49 2026  Rob Lauer  <rclauer@gmail.com>
 	[tests]:
 	* t/26-deferred-endpoint.t: new
 	- cover required static and request context, eager and explicit endpoints
+	* t/08-rest-xml-header.t: avoid package NAME BLOCK
+	* t/09-blob-and-statuscode.t: likewise
 
 Mon Sep 28 06:02:07 2026  Rob Lauer  <rclauer@gmail.com>
 

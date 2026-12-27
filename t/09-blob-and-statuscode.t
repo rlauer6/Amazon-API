@@ -40,7 +40,10 @@ use_ok('Amazon::API::Botocore::Shape::Utils');
 
 ## stub serializer: body shaping is orthogonal + covered elsewhere; this
 ## isolates decode_response's status/header lift.
-package StubSerializer {
+{
+
+  package StubSerializer;
+
   sub new          { return bless {}, shift }
   sub set_protocol {return}
   sub set_logger   {return}

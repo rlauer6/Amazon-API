@@ -166,7 +166,10 @@ ok( !exists $api->get_botocore_request_headers->{'If-Match'}, 'undef header valu
 ## The shape serializer's body-shaping is orthogonal to (and covered by)
 ## other tests; stub it to a representative body hashref so this test
 ## isolates the header-lift decode_response now performs after serialize.
-package StubSerializer {
+{
+
+  package StubSerializer;
+
   sub new          { return bless {}, shift }
   sub set_protocol {return}
   sub set_logger   {return}
